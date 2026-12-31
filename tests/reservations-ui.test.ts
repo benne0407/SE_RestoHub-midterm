@@ -203,3 +203,36 @@ test("Sửa thông tin đặt bàn thành công", async (t) => {
   assert.ok(!ui.container.textContent?.includes("Khách đặt trước"));
   await ui.unmount();
 });
+
+test("Hủy đặt bàn thành công", async (t) => {
+  const ui = await setupWebTest(t);
+  const data = await seedRestaurant(ui.api);
+  await ui.mount(data.sessions.waiter);
+  await ui.click("Đặt bàn");
+  await ui.waitFor(
+    () => ui.container.textContent?.includes("Khách đặt trước") === true,
+  );
+  const before = [...ui.container.querySelectorAll("tbody tr")].find((row) =>
+    row.textContent?.includes("Khách đặt trước"),
+  );
+  assert.ok(before);
+  assert.ok(before.textContent?.includes("Đang đặt"));
+  window.confirm = () => true;
+  await ui.click("Hủy đặt bàn");
+  await ui.waitFor(() =>
+    [...ui.container.querySelectorAll("tbody tr")].some(
+      (row) =>
+        row.textContent?.includes("Khách đặt trước") &&
+        row.textContent?.includes("Đã hủy"),
+    ),
+  );
+  const after = [...ui.container.querySelectorAll("tbody tr")].find((row) =>
+    row.textContent?.includes("Khách đặt trước"),
+  );
+  assert.ok(after);
+  assert.ok(after.textContent?.includes("Đã hủy"));
+  assert.ok(after.textContent?.includes("B06"));
+  assert.ok(!after.textContent?.includes("Sửa đặt bàn"));
+  assert.ok(!after.textContent?.includes("Hủy đặt bàn"));
+  await ui.unmount();
+});
