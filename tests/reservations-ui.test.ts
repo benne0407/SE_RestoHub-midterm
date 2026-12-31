@@ -173,3 +173,33 @@ test("Không cho đặt bàn trùng lịch", async (t) => {
   assert.equal(ui.field("Tên khách").value, "Nguyễn Văn B");
   await ui.unmount();
 });
+
+test("Sửa thông tin đặt bàn thành công", async (t) => {
+  const ui = await setupWebTest(t);
+  const data = await seedRestaurant(ui.api);
+  await ui.mount(data.sessions.waiter);
+  await ui.click("Đặt bàn");
+  await ui.waitFor(
+    () => ui.container.textContent?.includes("Khách đặt trước") === true,
+  );
+  await ui.click("Sửa đặt bàn");
+  assert.equal(ui.field("Tên khách").value, "Khách đặt trước");
+  assert.equal(ui.field("Số khách").value, "2");
+  await ui.fill("Tên khách", "Lê Trương Thiên Mỹ");
+  await ui.fill("Điện thoại", "0901234572");
+  await ui.fill("Số khách", "3");
+  await ui.click("Lưu đặt bàn");
+  await ui.waitFor(
+    () => ui.container.textContent?.includes("Lê Trương Thiên Mỹ") === true,
+  );
+  const row = [...ui.container.querySelectorAll("tbody tr")].find((item) =>
+    item.textContent?.includes("Lê Trương Thiên Mỹ"),
+  );
+  assert.ok(row);
+  assert.ok(row.textContent?.includes("0901234572"));
+  assert.ok(row.textContent?.includes("3 khách"));
+  assert.ok(row.textContent?.includes("B06"));
+  assert.ok(row.textContent?.includes("Đang đặt"));
+  assert.ok(!ui.container.textContent?.includes("Khách đặt trước"));
+  await ui.unmount();
+});
