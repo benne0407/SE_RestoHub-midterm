@@ -78,3 +78,30 @@ test("Tạo đặt bàn thành công", async (t) => {
   assert.ok(row.textContent?.includes("Đang đặt"));
   await ui.unmount();
 });
+
+test("Không cho đặt bàn khi giờ kết thúc trước giờ bắt đầu", async (t) => {
+  const ui = await setupWebTest(t);
+  const data = await seedRestaurant(ui.api);
+  const tomorrow = new Date(Date.now() + 86400000);
+  const bookingDate = tomorrow.toLocaleDateString("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+
+  await ui.mount(data.sessions.waiter);
+  await ui.click("Đặt bàn");
+  await ui.click("Tạo đặt bàn");
+  await ui.fill("Tên khách", "Vũ Đức Trung");
+  await ui.fill("Điện thoại", "0901234568");
+  await ui.fill("Số khách", "2");
+  await ui.fill("Bàn", data.tables[4].id);
+  await ui.fill("Ngày đặt bàn", bookingDate);
+  await ui.fill("Từ giờ", "20:00");
+  await ui.fill("Đến giờ", "18:00");
+  await ui.click("Lưu đặt bàn");
+  await ui.waitFor(() => ui.container.querySelector('[role="alert"]') !== null);
+  assert.ok(ui.container.textContent?.includes("Đến giờ phải sau Từ giờ"));
+  assert.equal(ui.field("Tên khách").value, "Vũ Đức Trung");
+  assert.equal(ui.field("Từ giờ").value, "20:00");
+  assert.equal(ui.field("Đến giờ").value, "18:00");
+  await ui.unmount();
+});
