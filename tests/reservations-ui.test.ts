@@ -208,6 +208,9 @@ test("Hủy đặt bàn thành công", async (t) => {
   const ui = await setupWebTest(t);
   const data = await seedRestaurant(ui.api);
   await ui.mount(data.sessions.waiter);
+  await ui.waitFor(
+    () => ui.container.querySelectorAll(".table-card").length > 0,
+  );
   await ui.click("Đặt bàn");
   await ui.waitFor(
     () => ui.container.textContent?.includes("Khách đặt trước") === true,
