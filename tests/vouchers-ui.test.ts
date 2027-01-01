@@ -204,6 +204,13 @@ test('4. Kiểm tra biên phần trăm: cho lưu 100% và chặn 100.01% trướ
   assert.equal(discountInput.validity.rangeOverflow, true);
 
   await ui.click('Tạo mã giảm giá');
+  assert.equal(ui.container.querySelector('[role="alert"]'), null);
+  assert.equal(ui.field('Loại giảm').value, 'PERCENT');
+  assert.equal(ui.field('Mã giảm giá').value, 'OVER100');
+  assert.equal(ui.field('Giá trị (%)').value, '100.01');
+  assert.equal(ui.field('Mức tiền hàng tối thiểu (VNĐ)').value, '0');
+  assert.equal(ui.field('Hiệu lực từ').value, validFrom);
+  assert.equal(ui.field('Hết hạn lúc').value, validUntil);
   assert.equal(
     ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'POST').length,
     0,
@@ -221,11 +228,21 @@ test('4. Kiểm tra biên phần trăm: cho lưu 100% và chặn 100.01% trướ
   const postRequests = ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'POST');
   assert.equal(postRequests.length, 1);
   assert.equal(postRequests[0].body.code, 'FULL100');
+  assert.equal(postRequests[0].body.discount_type, 'PERCENT');
   assert.equal(postRequests[0].body.discount_value, '100');
+  assert.equal(postRequests[0].body.min_subtotal, '0');
 
   const row = findVoucherRow(ui, 'FULL100');
   assert.ok(row);
-  assert.equal(rowCells(row)[2], '100.00%');
+  assert.deepEqual(rowCells(row), [
+    'FULL100',
+    'Phần trăm',
+    '100.00%',
+    formatVnd('0'),
+    validFrom,
+    validUntil,
+    'Đang hiệu lực',
+  ]);
 });
 
 test('5. Hiển thị đúng trạng thái trên từng dòng cho 4 mã: đang hiệu lực, chưa hiệu lực, hết hạn và ngừng áp dụng', async (t) => {
@@ -386,6 +403,10 @@ test('7. Báo lỗi trùng mã không phân biệt hoa thường, giữ dữ li�
     () => ui.container.querySelector('[role="alert"]')?.textContent?.trim() === 'Mã hoặc dữ liệu đã tồn tại',
     'Phải hiển thị lỗi trùng mã từ API',
   );
+  const postsAfterDuplicate = ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'POST');
+  assert.equal(postsAfterDuplicate.length, 2);
+  assert.equal(postsAfterDuplicate[1].body.code, 'SALE10');
+  assert.equal(ui.field('Loại giảm').value, 'FIXED');
   assert.equal(ui.field('Mã giảm giá').value, 'sale10');
   assert.equal(ui.field('Giá trị (VNĐ)').value, '25000');
   assert.equal(ui.field('Mức tiền hàng tối thiểu (VNĐ)').value, '150000');
@@ -397,6 +418,17 @@ test('7. Báo lỗi trùng mã không phân biệt hoa thường, giữ dữ li�
 
   await ui.waitFor(() => ui.container.querySelector('[role="alert"]') === null);
   await ui.waitFor(() => findVoucherRow(ui, 'SALE20') !== undefined);
+
+  const finalPosts = ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'POST');
+  assert.equal(finalPosts.length, 3);
+  assert.equal(finalPosts[2].body.code, 'SALE20');
+
+  const sale10Rows = [...ui.container.querySelectorAll('tbody tr')].filter(
+    (row) => row.querySelector('td')?.textContent?.trim() === 'SALE10',
+  );
+  assert.equal(sale10Rows.length, 1);
+  assert.equal(rowCells(sale10Rows[0])[2], formatVnd('10000'));
+  assert.equal(rowCells(sale10Rows[0])[3], formatVnd('50000'));
 
   const sale20Rows = [...ui.container.querySelectorAll('tbody tr')].filter(
     (row) => row.querySelector('td')?.textContent?.trim() === 'SALE20',
@@ -423,6 +455,9 @@ test('8. Giả lập lỗi máy chủ khi tải danh sách và khi lưu mã, gi�
       'Lỗi máy chủ khi tải danh sách mã giảm giá',
     'Phải hiển thị thông báo lỗi khi tải danh sách thất bại',
   );
+  assert.equal(ui.container.textContent?.includes('Đang tải danh sách mã giảm giá...'), false);
+  assert.equal(ui.container.textContent?.includes('Chưa có mã giảm giá nào.'), false);
+  assert.equal(ui.container.querySelectorAll('tbody tr').length, 0);
 
   ui.intercept(undefined);
   await ui.click('Làm mới');
@@ -450,6 +485,10 @@ test('8. Giả lập lỗi máy chủ khi tải danh sách và khi lưu mã, gi�
     () => ui.container.querySelector('[role="alert"]')?.textContent?.trim() === 'Lỗi máy chủ khi lưu mã giảm giá',
     'Phải hiển thị thông báo lỗi khi lưu mã thất bại',
   );
+  const failedPosts = ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'POST');
+  assert.equal(failedPosts.length, 1);
+  assert.equal(failedPosts[0].body.code, 'RETRY50');
+  assert.equal(ui.field('Loại giảm').value, 'FIXED');
   assert.equal(ui.field('Mã giảm giá').value, 'RETRY50');
   assert.equal(ui.field('Giá trị (VNĐ)').value, '50000');
   assert.equal(ui.field('Mức tiền hàng tối thiểu (VNĐ)').value, '200000');
@@ -463,10 +502,15 @@ test('8. Giả lập lỗi máy chủ khi tải danh sách và khi lưu mã, gi�
   await ui.waitFor(() => ui.container.textContent?.includes('Đã tạo mã giảm giá') === true);
   await ui.waitFor(() => findVoucherRow(ui, 'RETRY50') !== undefined);
 
+  const retryPosts = ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'POST');
+  assert.equal(retryPosts.length, 2);
+  assert.deepEqual(retryPosts[0].body, retryPosts[1].body);
+
   const retryRows = [...ui.container.querySelectorAll('tbody tr')].filter(
     (row) => row.querySelector('td')?.textContent?.trim() === 'RETRY50',
   );
   assert.equal(retryRows.length, 1);
   assert.equal(rowCells(retryRows[0])[2], formatVnd('50000'));
   assert.equal(rowCells(retryRows[0])[3], formatVnd('200000'));
+  assert.equal(rowCells(retryRows[0])[6], 'Đang hiệu lực');
 });
