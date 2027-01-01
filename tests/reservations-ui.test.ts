@@ -54,6 +54,9 @@ test("Tạo đặt bàn thành công", async (t) => {
     timeZone: "Asia/Ho_Chi_Minh",
   });
   await ui.mount(data.sessions.waiter);
+  await ui.waitFor(
+    () => ui.container.querySelectorAll(".table-card").length === 6,
+  );
   await ui.click("Đặt bàn");
   await ui.click("Tạo đặt bàn");
   await ui.fill("Tên khách", "Nguyễn Văn An");
@@ -88,6 +91,9 @@ test("Không cho đặt bàn khi giờ kết thúc trước giờ bắt đầu",
   });
 
   await ui.mount(data.sessions.waiter);
+  await ui.waitFor(
+    () => ui.container.querySelectorAll(".table-card").length === 6,
+  );
   await ui.click("Đặt bàn");
   await ui.click("Tạo đặt bàn");
   await ui.fill("Tên khách", "Vũ Đức Trung");
@@ -114,6 +120,9 @@ test("Không cho đặt bàn vượt quá sức chứa", async (t) => {
     timeZone: "Asia/Ho_Chi_Minh",
   });
   await ui.mount(data.sessions.waiter);
+  await ui.waitFor(
+    () => ui.container.querySelectorAll(".table-card").length === 6,
+  );
   await ui.click("Đặt bàn");
   await ui.click("Tạo đặt bàn");
   await ui.fill("Tên khách", "Trần Văn B");
@@ -142,6 +151,9 @@ test("Không cho đặt bàn trùng lịch", async (t) => {
     timeZone: "Asia/Ho_Chi_Minh",
   });
   await ui.mount(data.sessions.waiter);
+  await ui.waitFor(
+    () => ui.container.querySelectorAll(".table-card").length === 6,
+  );
   await ui.click("Đặt bàn");
   await ui.click("Tạo đặt bàn");
   await ui.fill("Tên khách", "Nguyễn Văn A");
