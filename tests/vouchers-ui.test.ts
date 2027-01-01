@@ -110,12 +110,27 @@ test('2. Tạo mã giảm 20.000 VNĐ cho đơn từ 100.000 VNĐ, chuẩn hóa 
   assert.equal(postRequests[0].body.min_subtotal, '100000');
 
   const getCountBeforeReload = ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'GET').length;
+  await ui.act(async () => {
+    await ui.api('/vouchers', 201, f.sessions.manager.token, {
+      code: 'SYNCCHECK',
+      discount_type: 'FIXED',
+      discount_value: '5000',
+      min_subtotal: '0',
+      valid_from: new Date(Date.now() - HOUR_MS).toISOString(),
+      valid_until: new Date(Date.now() + 2 * HOUR_MS).toISOString(),
+    });
+  });
+  assert.equal(findVoucherRow(ui, 'SYNCCHECK'), undefined, 'Danh sách cũ chưa được có mã mới trước khi bấm Làm mới');
+
   await ui.click('Làm mới');
   await ui.waitFor(
-    () => ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'GET').length > getCountBeforeReload,
-    'Phải gọi lại GET /api/vouchers khi tải lại danh sách',
+    () => findVoucherRow(ui, 'SYNCCHECK') !== undefined,
+    'Bấm Làm mới phải cập nhật giao diện theo phản hồi GET /api/vouchers mới nhất',
   );
-  await ui.waitFor(() => findVoucherRow(ui, 'GIAM20K') !== undefined);
+  assert.ok(
+    ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'GET').length > getCountBeforeReload,
+    'Phải gọi lại GET /api/vouchers khi bấm Làm mới',
+  );
 
   const row = findVoucherRow(ui, 'GIAM20K');
   assert.ok(row);
@@ -293,16 +308,16 @@ test('6. Chặn ngày 31/02, giờ 25:00 và thời điểm hết hạn bằng h
       expectedError: 'Ngày không tồn tại. Hãy kiểm tra ngày, tháng và năm nhuận',
     },
     {
-      label: 'giờ 25:00 không hợp lệ',
-      validFrom: `${validDay} 25:00`,
-      validUntil: `${nextDay} 10:00`,
-      expectedError: 'Nhập giờ theo HH:mm (24 giờ), từ 00:00 đến 23:59',
-    },
-    {
       label: 'thời điểm hết hạn bằng lúc bắt đầu',
       validFrom: `${validDay} 12:00`,
       validUntil: `${validDay} 12:00`,
       expectedError: 'Thời điểm hết hạn phải sau thời điểm bắt đầu',
+    },
+    {
+      label: 'giờ 25:00 không hợp lệ',
+      validFrom: `${validDay} 25:00`,
+      validUntil: `${nextDay} 10:00`,
+      expectedError: 'Nhập giờ theo HH:mm (24 giờ), từ 00:00 đến 23:59',
     },
     {
       label: 'thời điểm hết hạn sớm hơn lúc bắt đầu',
@@ -312,7 +327,13 @@ test('6. Chặn ngày 31/02, giờ 25:00 và thời điểm hết hạn bằng h
     },
   ];
 
+  let previousError: string | null = null;
   for (const item of cases) {
+    assert.notEqual(
+      item.expectedError,
+      previousError,
+      'Hai trường hợp liên tiếp không được trùng thông báo lỗi để tránh đọc lại lỗi cũ',
+    );
     await ui.fill('Hiệu lực từ', item.validFrom);
     await ui.fill('Hết hạn lúc', item.validUntil);
     await ui.click('Tạo mã giảm giá');
@@ -321,11 +342,17 @@ test('6. Chặn ngày 31/02, giờ 25:00 và thời điểm hết hạn bằng h
       () => ui.container.querySelector('[role="alert"]')?.textContent?.trim() === item.expectedError,
       `Phải báo lỗi đúng cho trường hợp ${item.label}`,
     );
+    assert.equal(ui.field('Mã giảm giá').value, 'BADTIME');
+    assert.equal(ui.field('Giá trị (VNĐ)').value, '10000');
+    assert.equal(ui.field('Mức tiền hàng tối thiểu (VNĐ)').value, '0');
+    assert.equal(ui.field('Hiệu lực từ').value, item.validFrom);
+    assert.equal(ui.field('Hết hạn lúc').value, item.validUntil);
     assert.equal(
       ui.requests.filter((req) => req.path === '/api/vouchers' && req.method === 'POST').length,
       0,
       `Không được gửi POST /api/vouchers khi ${item.label}`,
     );
+    previousError = item.expectedError;
   }
 });
 
